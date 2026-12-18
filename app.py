@@ -1,12 +1,18 @@
 import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+
 import pickle
 import numpy as np
 import pandas as pd
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
 from models import db, User, ApplicantProfile, CreditHistory, LoanApplication, ModelMeta, PredictionResult
 
 app = Flask(__name__)
-app.secret_key = 'smart_lender_secret_key'
+app.secret_key = os.environ.get('SECRET_KEY', 'smart_lender_secret_key')
 
 # Configure SQLite Database
 db_path = os.path.join(os.path.dirname(__file__), 'smart_lender.db')
@@ -101,6 +107,10 @@ with app.app_context():
             db.session.add(new_model)
         db.session.commit()
         print("Model registration completed.")
+
+@app.route('/health')
+def health():
+    return jsonify({'status': 'ok'}), 200
 
 @app.route('/')
 def home():
@@ -216,11 +226,25 @@ def predict():
             scaler = MODEL_DATA['scaler']
             scaled_features = scaler.transform(raw_features)
 
-            # 4. Predict
-            model = MODEL_DATA['model']
-            prediction = model.predict(scaled_features)[0]
-            probabilities = model.predict_proba(scaled_features)[0]
-            probability_score = float(probabilities[1]) # probability of class '1' (Approved)
+            # --- Hard Policy Rules (Knock-out Criteria / Risk Ceiling) ---
+            # Standard banking limit: If requested loan amount exceeds 10 times the annual household income, auto-reject.
+            # (loan_amount is in thousands, applicant_income is monthly).
+            annual_household_income = (float(applicant_income) + float(coapplicant_income)) * 12
+            requested_loan_value = float(loan_amount) * 1000
+            
+            if annual_household_income <= 0:
+                prediction = 0
+                probability_score = 0.005
+            elif (requested_loan_value / annual_household_income) > 10.0:
+                prediction = 0
+                excess = (requested_loan_value / annual_household_income) - 10.0
+                probability_score = 0.45 / (1.0 + excess)
+            else:
+                # 4. Predict using Machine Learning Classifier
+                model = MODEL_DATA['model']
+                prediction = model.predict(scaled_features)[0]
+                probabilities = model.predict_proba(scaled_features)[0]
+                probability_score = float(probabilities[1]) # probability of class '1' (Approved)
 
             # Map prediction status
             prediction_status = 'Approved' if prediction == 1 else 'Rejected'
@@ -269,14 +293,24 @@ def result(prediction_id):
 
 @app.route('/history')
 def history():
-    predictions = PredictionResult.query.order_by(PredictionResult.prediction_time.desc()).all()
+    predictions = PredictionResult.query.options(
+        db.joinedload(PredictionResult.loan_application)
+        .joinedload(LoanApplication.profile)
+        .joinedload(ApplicantProfile.user),
+        db.joinedload(PredictionResult.model_meta)
+    ).order_by(PredictionResult.prediction_time.desc()).all()
+
     # Build list of dictionaries for clean table display
     history_list = []
     for p in predictions:
-        loan = LoanApplication.query.get(p.loan_id)
-        profile = ApplicantProfile.query.get(loan.applicant_id)
-        user = User.query.get(profile.user_id)
-        model = ModelMeta.query.get(p.model_id)
+        loan = p.loan_application
+        profile = loan.profile if loan else None
+        user = profile.user if profile else None
+        model = p.model_meta
+
+        if not (loan and profile and user):
+            continue
+
         history_list.append({
             'prediction_id': p.prediction_id,
             'name': user.name,
@@ -329,4 +363,6 @@ if __name__ == '__main__':
     # Make sure model is loaded at startup
     load_prediction_model()
     # Run server
-    app.run(debug=True, host='0.0.0.0', port=5001)
+    port = int(os.environ.get('PORT', 5001))
+    debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(debug=debug, host='0.0.0.0', port=port)

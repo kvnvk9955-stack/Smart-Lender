@@ -1,4 +1,10 @@
 import os
+import sys
+# Add local user site-packages to sys.path
+user_site = os.path.expanduser('~/.local/lib/python3.10/site-packages')
+if os.path.exists(user_site) and user_site not in sys.path:
+    sys.path.insert(0, user_site)
+
 import pickle
 import pandas as pd
 import numpy as np
@@ -20,7 +26,8 @@ from imblearn.over_sampling import SMOTE
 # Use fivethirtyeight style for consistent and readable plots (as per project spec)
 plt.style.use('fivethirtyeight')
 
-PLOT_DIR = 'static/images/plots'
+script_dir = os.path.dirname(os.path.abspath(__file__))
+PLOT_DIR = os.path.join(script_dir, 'static', 'images', 'plots')
 
 
 def main():
@@ -33,7 +40,8 @@ def main():
 
     # ─── STEP 1: Read the Dataset ──────────────────────────────────────────────
     # The dataset is in CSV format; read using pandas read_csv()
-    data = pd.read_csv('Dataset/loan_prediction.csv')
+    dataset_path = os.path.join(script_dir, 'Dataset', 'loan_prediction.csv')
+    data = pd.read_csv(dataset_path)
     print(f"\n[1] Dataset loaded successfully.")
     print(f"    Shape: {data.shape}  (rows x columns)")
     print(f"\n    First 5 rows:")
@@ -43,131 +51,135 @@ def main():
 
     # ─── STEP 2: Univariate Analysis ──────────────────────────────────────────
     print("\n[2] Generating Univariate EDA plots...")
+    try:
+        # ── 2a. Distribution Plots (Distplot style) for continuous variables ──
+        # ApplicantIncome — right-skewed distribution
+        # Credit_History  — binary feature with values 0 and 1
+        fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
-    # ── 2a. Distribution Plots (Distplot style) for continuous variables ──
-    # ApplicantIncome — right-skewed distribution
-    # Credit_History  — binary feature with values 0 and 1
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+        sns.histplot(data['ApplicantIncome'], color='crimson', kde=True, ax=axes[0])
+        axes[0].set_title('Applicant Income Distribution')
+        axes[0].set_xlabel('Applicant Income')
+        axes[0].set_ylabel('Density')
 
-    sns.histplot(data['ApplicantIncome'], color='crimson', kde=True, ax=axes[0])
-    axes[0].set_title('Applicant Income Distribution')
-    axes[0].set_xlabel('Applicant Income')
-    axes[0].set_ylabel('Density')
+        credit_clean = data['Credit_History'].dropna()
+        sns.histplot(credit_clean, kde=True, ax=axes[1], color='steelblue')
+        axes[1].set_title('Credit History Distribution')
+        axes[1].set_xlabel('Credit History (0=Poor, 1=Good)')
+        axes[1].set_ylabel('Density')
 
-    credit_clean = data['Credit_History'].dropna()
-    sns.histplot(credit_clean, kde=True, ax=axes[1], color='steelblue')
-    axes[1].set_title('Credit History Distribution')
-    axes[1].set_xlabel('Credit History (0=Poor, 1=Good)')
-    axes[1].set_ylabel('Density')
+        plt.suptitle('Univariate Distribution Analysis', fontsize=14, fontweight='bold', y=1.02)
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/univariate_dist.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: univariate_dist.png")
 
-    plt.suptitle('Univariate Distribution Analysis', fontsize=14, fontweight='bold', y=1.02)
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/univariate_dist.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: univariate_dist.png")
+        # ── 2b. Count Plots for categorical variables (1x4 subplot layout) ──
+        # Gender and Education: two-category features
+        fig, axes = plt.subplots(1, 4, figsize=(18, 4))
 
-    # ── 2b. Count Plots for categorical variables (1x4 subplot layout) ──
-    # Gender and Education: two-category features
-    fig, axes = plt.subplots(1, 4, figsize=(18, 4))
+        sns.countplot(x='Gender', data=data, hue='Gender', legend=False, ax=axes[0],
+                      palette={'Male': '#8a2be2', 'Female': '#00e5ff'})
+        axes[0].set_title('Gender Distribution')
+        axes[0].set_xlabel('Gender')
 
-    sns.countplot(x='Gender', data=data, hue='Gender', legend=False, ax=axes[0],
-                  palette={'Male': '#8a2be2', 'Female': '#00e5ff'})
-    axes[0].set_title('Gender Distribution')
-    axes[0].set_xlabel('Gender')
+        sns.countplot(x='Education', data=data, hue='Education', legend=False, ax=axes[1],
+                      palette={'Graduate': '#8a2be2', 'Not Graduate': '#00e5ff'})
+        axes[1].set_title('Education Distribution')
+        axes[1].set_xlabel('Education')
 
-    sns.countplot(x='Education', data=data, hue='Education', legend=False, ax=axes[1],
-                  palette={'Graduate': '#8a2be2', 'Not Graduate': '#00e5ff'})
-    axes[1].set_title('Education Distribution')
-    axes[1].set_xlabel('Education')
+        sns.countplot(x='Married', data=data, hue='Married', legend=False, ax=axes[2],
+                      palette={'Yes': '#8a2be2', 'No': '#00e5ff'})
+        axes[2].set_title('Marital Status')
+        axes[2].set_xlabel('Married')
 
-    sns.countplot(x='Married', data=data, hue='Married', legend=False, ax=axes[2],
-                  palette={'Yes': '#8a2be2', 'No': '#00e5ff'})
-    axes[2].set_title('Marital Status')
-    axes[2].set_xlabel('Married')
+        sns.countplot(x='Loan_Status', data=data, hue='Loan_Status', legend=False, ax=axes[3],
+                      palette={'N': '#ef4444', 'Y': '#22c55e'})
+        axes[3].set_title('Loan Status (Target)')
+        axes[3].set_xlabel('Loan Status (Y/N)')
 
-    sns.countplot(x='Loan_Status', data=data, hue='Loan_Status', legend=False, ax=axes[3],
-                  palette={'N': '#ef4444', 'Y': '#22c55e'})
-    axes[3].set_title('Loan Status (Target)')
-    axes[3].set_xlabel('Loan Status (Y/N)')
+        plt.suptitle('Categorical Feature Count Plots', fontsize=14, fontweight='bold', y=1.02)
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/univariate_count.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: univariate_count.png")
 
-    plt.suptitle('Categorical Feature Count Plots', fontsize=14, fontweight='bold', y=1.02)
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/univariate_count.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: univariate_count.png")
+        # Individual plots used by home.html dashboard
+        plt.figure(figsize=(7, 4))
+        sns.histplot(data['ApplicantIncome'], color='crimson', kde=True)
+        plt.title('Applicant Income — KDE Distribution')
+        plt.xlabel('Applicant Income')
+        plt.ylabel('Density')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/income_distribution.png', dpi=100, bbox_inches='tight')
+        plt.close()
 
-    # Individual plots used by home.html dashboard
-    plt.figure(figsize=(7, 4))
-    sns.histplot(data['ApplicantIncome'], color='crimson', kde=True)
-    plt.title('Applicant Income — KDE Distribution')
-    plt.xlabel('Applicant Income')
-    plt.ylabel('Density')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/income_distribution.png', dpi=100, bbox_inches='tight')
-    plt.close()
+        plt.figure(figsize=(5, 4))
+        sns.countplot(x='Gender', data=data, hue='Gender', legend=False,
+                      palette={'Male': '#8a2be2', 'Female': '#00e5ff'})
+        plt.title('Gender Distribution')
+        plt.xlabel('Gender')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/gender_count.png', dpi=100, bbox_inches='tight')
+        plt.close()
 
-    plt.figure(figsize=(5, 4))
-    sns.countplot(x='Gender', data=data, hue='Gender', legend=False,
-                  palette={'Male': '#8a2be2', 'Female': '#00e5ff'})
-    plt.title('Gender Distribution')
-    plt.xlabel('Gender')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/gender_count.png', dpi=100, bbox_inches='tight')
-    plt.close()
+        plt.figure(figsize=(5, 4))
+        sns.countplot(x='Loan_Status', data=data, hue='Loan_Status', legend=False,
+                      palette={'N': '#ef4444', 'Y': '#22c55e'})
+        plt.title('Loan Approval Status Count')
+        plt.xlabel('Loan Status')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/loan_status_count.png', dpi=100, bbox_inches='tight')
+        plt.close()
 
-    plt.figure(figsize=(5, 4))
-    sns.countplot(x='Loan_Status', data=data, hue='Loan_Status', legend=False,
-                  palette={'N': '#ef4444', 'Y': '#22c55e'})
-    plt.title('Loan Approval Status Count')
-    plt.xlabel('Loan Status')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/loan_status_count.png', dpi=100, bbox_inches='tight')
-    plt.close()
-
-    plt.figure(figsize=(6, 4))
-    sns.countplot(x='Education', hue='Loan_Status', data=data,
-                  palette=['#ef4444', '#22c55e'])
-    plt.title('Loan Status by Education')
-    plt.xlabel('Education')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/education_vs_loan_status.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: income_distribution, gender_count, loan_status_count, education_vs_loan_status")
+        plt.figure(figsize=(5, 4))
+        sns.countplot(x='Education', hue='Loan_Status', data=data,
+                      palette=['#ef4444', '#22c55e'])
+        plt.title('Loan Status by Education')
+        plt.xlabel('Education')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/education_vs_loan_status.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: income_distribution, gender_count, loan_status_count, education_vs_loan_status")
+    except Exception as plot_err:
+        print(f"    Warning: Skipping Step 2 Univariate plots due to: {plot_err}")
 
     # ─── STEP 3: Bivariate Analysis ───────────────────────────────────────────
     print("\n[3] Generating Bivariate EDA plots...")
+    try:
+        fig, axes = plt.subplots(1, 3, figsize=(20, 5))
 
-    fig, axes = plt.subplots(1, 3, figsize=(20, 5))
+        # Insight 1: Married vs Gender
+        sns.countplot(x='Married', hue='Gender', data=data,
+                      palette=['#8a2be2', '#00e5ff'], ax=axes[0])
+        axes[0].set_title('Marital Status vs Gender')
+        axes[0].set_xlabel('Married')
+        axes[0].legend(title='Gender')
 
-    # Insight 1: Married vs Gender
-    sns.countplot(x='Married', hue='Gender', data=data,
-                  palette=['#8a2be2', '#00e5ff'], ax=axes[0])
-    axes[0].set_title('Marital Status vs Gender')
-    axes[0].set_xlabel('Married')
-    axes[0].legend(title='Gender')
+        # Insight 2: Self_Employed vs Education
+        sns.countplot(x='Self_Employed', hue='Education', data=data,
+                      palette=['#f59e0b', '#10b981'], ax=axes[1])
+        axes[1].set_title('Self-Employment vs Education')
+        axes[1].set_xlabel('Self Employed')
+        axes[1].legend(title='Education')
 
-    # Insight 2: Self_Employed vs Education
-    sns.countplot(x='Self_Employed', hue='Education', data=data,
-                  palette=['#f59e0b', '#10b981'], ax=axes[1])
-    axes[1].set_title('Self-Employment vs Education')
-    axes[1].set_xlabel('Self Employed')
-    axes[1].legend(title='Education')
+        # Insight 3: Property Area vs Loan Amount Term (top 4 terms for clarity)
+        top_terms = data['Loan_Amount_Term'].value_counts().nlargest(4).index
+        biv_data = data[data['Loan_Amount_Term'].isin(top_terms)].copy()
+        biv_data['Loan_Amount_Term'] = biv_data['Loan_Amount_Term'].astype(int).astype(str)
+        sns.countplot(x='Property_Area', hue='Loan_Amount_Term', data=biv_data,
+                      palette='viridis', ax=axes[2])
+        axes[2].set_title('Property Area vs Loan Amount Term')
+        axes[2].set_xlabel('Property Area')
+        axes[2].legend(title='Loan Term (Days)', fontsize=8)
 
-    # Insight 3: Property Area vs Loan Amount Term (top 4 terms for clarity)
-    top_terms = data['Loan_Amount_Term'].value_counts().nlargest(4).index
-    biv_data = data[data['Loan_Amount_Term'].isin(top_terms)].copy()
-    biv_data['Loan_Amount_Term'] = biv_data['Loan_Amount_Term'].astype(int).astype(str)
-    sns.countplot(x='Property_Area', hue='Loan_Amount_Term', data=biv_data,
-                  palette='viridis', ax=axes[2])
-    axes[2].set_title('Property Area vs Loan Amount Term')
-    axes[2].set_xlabel('Property Area')
-    axes[2].legend(title='Loan Term (Days)', fontsize=8)
-
-    plt.suptitle('Bivariate Analysis — Feature Relationships', fontsize=14, fontweight='bold', y=1.02)
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/bivariate.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: bivariate.png")
+        plt.suptitle('Bivariate Analysis — Feature Relationships', fontsize=14, fontweight='bold', y=1.02)
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/bivariate.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: bivariate.png")
+    except Exception as plot_err:
+        print(f"    Warning: Skipping Step 3 Bivariate plots due to: {plot_err}")
 
     print("\n    EDA Observations:")
     print("    * ApplicantIncome exhibits a right-skewed (long-tail) distribution.")
@@ -226,16 +238,19 @@ def main():
 
     # ─── STEP 6: Multivariate Swarm Plot ──────────────────────────────────────
     print("\n[6] Generating Swarm Plot (Multivariate analysis)...")
-    plt.figure(figsize=(10, 6))
-    # visualized based on gender and income what would be the application status
-    sns.swarmplot(x='Gender', y='ApplicantIncome', hue='Loan_Status', data=data, palette=['#ef4444', '#22c55e'])
-    plt.title('Loan Application Status by Gender and Applicant Income')
-    plt.xlabel('Gender (0 = Male, 1 = Female)')
-    plt.ylabel('Applicant Income')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/multivariate.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: multivariate.png")
+    try:
+        plt.figure(figsize=(10, 6))
+        # visualized based on gender and income what would be the application status
+        sns.swarmplot(x='Gender', y='ApplicantIncome', hue='Loan_Status', data=data, palette=['#ef4444', '#22c55e'])
+        plt.title('Loan Application Status by Gender and Applicant Income')
+        plt.xlabel('Gender (0 = Male, 1 = Female)')
+        plt.ylabel('Applicant Income')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/multivariate.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: multivariate.png")
+    except Exception as plot_err:
+        print(f"    Warning: Skipping Step 6 Swarm Plot due to: {plot_err}")
 
     # ─── STEP 7: X and y Selection ────────────────────────────────────────────
     features = ['Gender', 'Married', 'Dependents', 'Education', 'Self_Employed',
@@ -348,47 +363,53 @@ def main():
 
     # ─── STEP 13: Confusion Matrix Heatmap ────────────────────────────────────
     print("\n[13] Saving Confusion Matrix heatmap...")
-    plt.figure(figsize=(6, 5))
-    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
-                xticklabels=['Rejected', 'Approved'],
-                yticklabels=['Rejected', 'Approved'])
-    plt.title('XGBoost Confusion Matrix')
-    plt.ylabel('Actual')
-    plt.xlabel('Predicted')
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/confusion_matrix.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: confusion_matrix.png")
+    try:
+        plt.figure(figsize=(6, 5))
+        sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
+                    xticklabels=['Rejected', 'Approved'],
+                    yticklabels=['Rejected', 'Approved'])
+        plt.title('XGBoost Confusion Matrix')
+        plt.ylabel('Actual')
+        plt.xlabel('Predicted')
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/confusion_matrix.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: confusion_matrix.png")
+    except Exception as plot_err:
+        print(f"    Warning: Skipping Step 13 heatmap due to: {plot_err}")
 
     # ─── STEP 14: Model Comparison Bar Chart ──────────────────────────────────
     print("\n[14] Saving Model Comparison chart...")
-    model_names = ['Decision\nTree', 'Random\nForest', 'KNN', 'Gradient\nBoosting', 'XGBoost\n(Tuned)']
-    train_accs  = [results[k]['train'] * 100 for k in ['dt', 'rf', 'knn', 'gb', 'xgb']]
-    test_accs   = [results[k]['test']  * 100 for k in ['dt', 'rf', 'knn', 'gb', 'xgb']]
+    try:
+        model_names = ['Decision\nTree', 'Random\nForest', 'KNN', 'Gradient\nBoosting', 'XGBoost\n(Tuned)']
+        train_accs  = [results[k]['train'] * 100 for k in ['dt', 'rf', 'knn', 'gb', 'xgb']]
+        test_accs   = [results[k]['test']  * 100 for k in ['dt', 'rf', 'knn', 'gb', 'xgb']]
 
-    x = np.arange(len(model_names))
-    width = 0.35
-    fig, ax = plt.subplots(figsize=(12, 6))
-    bars1 = ax.bar(x - width/2, train_accs, width, label='Training Accuracy',
-                   color='#8a2be2', alpha=0.85)
-    bars2 = ax.bar(x + width/2, test_accs,  width, label='Testing Accuracy',
-                   color='#00e5ff', alpha=0.85)
-    ax.set_xlabel('Models')
-    ax.set_ylabel('Accuracy (%)')
-    ax.set_title('Model Accuracy Comparison — All Classifiers')
-    ax.set_xticks(x)
-    ax.set_xticklabels(model_names, fontsize=10)
-    ax.set_ylim(60, 100)
-    ax.legend()
-    for bar in list(bars1) + list(bars2):
-        ax.annotate(f'{bar.get_height():.1f}%',
-                    xy=(bar.get_x() + bar.get_width() / 2, bar.get_height()),
-                    xytext=(0, 3), textcoords='offset points',
-                    ha='center', fontsize=8)
-    plt.tight_layout()
-    plt.savefig(f'{PLOT_DIR}/model_comparison.png', dpi=100, bbox_inches='tight')
-    plt.close()
-    print("    Saved: model_comparison.png")
+        x = np.arange(len(model_names))
+        width = 0.35
+        fig, ax = plt.subplots(figsize=(12, 6))
+        bars1 = ax.bar(x - width/2, train_accs, width, label='Training Accuracy',
+                       color='#8a2be2', alpha=0.85)
+        bars2 = ax.bar(x + width/2, test_accs,  width, label='Testing Accuracy',
+                       color='#00e5ff', alpha=0.85)
+        ax.set_xlabel('Models')
+        ax.set_ylabel('Accuracy (%)')
+        ax.set_title('Model Accuracy Comparison — All Classifiers')
+        ax.set_xticks(x)
+        ax.set_xticklabels(model_names, fontsize=10)
+        ax.set_ylim(60, 100)
+        ax.legend()
+        for bar in list(bars1) + list(bars2):
+            ax.annotate(f'{bar.get_height():.1f}%',
+                        xy=(bar.get_x() + bar.get_width() / 2, bar.get_height()),
+                        xytext=(0, 3), textcoords='offset points',
+                        ha='center', fontsize=8)
+        plt.tight_layout()
+        plt.savefig(f'{PLOT_DIR}/model_comparison.png', dpi=100, bbox_inches='tight')
+        plt.close()
+        print("    Saved: model_comparison.png")
+    except Exception as plot_err:
+        print(f"    Warning: Skipping Step 14 comparison due to: {plot_err}")
 
     # ─── STEP 15: Save All Artifacts ──────────────────────────────────────────
     print("\n[15] Saving model artifacts to disk...")
@@ -406,11 +427,11 @@ def main():
         }
     }
 
-    with open('rdf.pkl', 'wb') as f:
+    with open(os.path.join(script_dir, 'rdf.pkl'), 'wb') as f:
         pickle.dump(model_bundle, f)
-    with open('scale1.pkl', 'wb') as f:
+    with open(os.path.join(script_dir, 'scale1.pkl'), 'wb') as f:
         pickle.dump(sc, f)
-    with open('metrics.pkl', 'wb') as f:
+    with open(os.path.join(script_dir, 'metrics.pkl'), 'wb') as f:
         pickle.dump(model_bundle['metrics'], f)
 
     print("    Saved: rdf.pkl  (full bundle: model + scaler + features + metrics)")

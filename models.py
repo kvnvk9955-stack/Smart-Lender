@@ -1,7 +1,25 @@
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 db = SQLAlchemy()
+
+@event.listens_for(Engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    try:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=MEMORY")
+        cursor.execute("PRAGMA synchronous=OFF")
+        cursor.execute("PRAGMA cache_size=-2000")
+        cursor.execute("PRAGMA temp_store=MEMORY")
+        cursor.close()
+        import sys
+        print("SQLite PRAGMA tuning applied successfully!", file=sys.stderr)
+    except Exception as e:
+        import sys
+        print(f"Error applying SQLite PRAGMAs: {e}", file=sys.stderr)
+
 
 class User(db.Model):
     __tablename__ = 'user'
