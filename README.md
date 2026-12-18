@@ -9,7 +9,7 @@ Designed with a modern user interface and powered by an optimized XGBoost model,
 
 ## 🌐 Live Demo
 
-🔗 **Application:** https://kvnvk.pythonanywhere.com
+🔗 **Application:** https://smart-lender-93p9.onrender.com
 
 ---
 
